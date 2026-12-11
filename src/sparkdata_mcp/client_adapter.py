@@ -12,6 +12,7 @@ from sparkdata.transport import Transport
 
 from .auth import CredentialProvider, ResolvedRequestAuth
 from .config import McpConfig
+from .transport import default_transport
 
 MCP_VERSION = "0.1.0"
 USER_AGENT = f"sparkdata-mcp/{MCP_VERSION} sparkdata-python/{_SDK_VERSION}"
@@ -36,7 +37,7 @@ class SparkDataAdapter:
             timeout=config.timeout,
             max_retries=1,
             max_retry_after=5.0,
-            transport=transport,
+            transport=default_transport if transport is None else transport,
             sleep=sleep,
         )
         self._credentials = (

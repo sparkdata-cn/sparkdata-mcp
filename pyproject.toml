@@ -36,7 +36,7 @@ classifiers = [
 ]
 dependencies = [
   "sparkdata>=0.2.2,<1.0",
-  "mcp>=1.2.0,<2.0",
+  "mcp>=1.21.1,<2.0",
 ]
 
 [project.optional-dependencies]

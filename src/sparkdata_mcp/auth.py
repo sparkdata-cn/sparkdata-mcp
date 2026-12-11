@@ -26,7 +26,7 @@ import webbrowser
 
 from sparkdata import __version__ as _SDK_VERSION
 from sparkdata.errors import NetworkError
-from sparkdata.transport import Transport, default_transport
+from sparkdata.transport import Transport
 
 from .config import (
     DEFAULT_BASE_URL,
@@ -35,6 +35,7 @@ from .config import (
     resolve_user_home,
     validate_base_url,
 )
+from .transport import default_transport
 
 MCP_VERSION = "0.1.0"
 OAUTH_USER_AGENT = f"sparkdata-mcp/{MCP_VERSION} sparkdata-python/{_SDK_VERSION}"

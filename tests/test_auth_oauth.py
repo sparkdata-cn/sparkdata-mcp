@@ -1646,7 +1646,7 @@ def test_cli_api_key_login_logout_auth_status_and_health_check_all_modes(
     # 2. 自定义源 OAuth 登录后的智能源解析（无参 auth status / logout 自动采用 login.origin）
     login_file = cred_dir / "login.json"
     custom_origin = "https://custom.spark-data.cn"
-    now_fixed = datetime(2026, 12, 11, 12, 0, 0, tzinfo=timezone.utc)
+    now_fixed = datetime.now(timezone.utc)
     protected_write_json(
         login_file,
         {
