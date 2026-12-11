@@ -1,0 +1,79 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sparkdata-mcp"
+version = "0.1.0"
+description = "Official lightweight local read-only MCP server for structured China A-share, index, and fund/ETF market & corporate financial data."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+authors = [
+  { name = "SparkData", email = "dev-account@spark-data.cn" },
+]
+keywords = [
+  "sparkdata",
+  "mcp",
+  "model-context-protocol",
+  "a-share",
+  "china-equity",
+  "quant",
+  "market-data",
+  "ai-agent",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+  "Typing :: Typed",
+]
+dependencies = [
+  "sparkdata>=0.2.2,<1.0",
+  "mcp>=1.2.0,<2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+  "pytest-cov>=5.0",
+]
+
+[project.scripts]
+sparkdata-mcp = "sparkdata_mcp.cli:main"
+
+[project.urls]
+Homepage = "https://spark-data.cn"
+Repository = "https://github.com/sparkdata-cn/sparkdata-mcp"
+Examples = "https://github.com/sparkdata-cn/sparkdata-examples"
+Workbench = "https://github.com/sparkdata-cn/sparkdata-studio"
+Documentation = "https://spark-data.cn/api-reference"
+"AI Handbook" = "https://spark-data.cn/llms.txt"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+sparkdata_mcp = ["py.typed"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "tests"]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.coverage.run]
+source = ["sparkdata_mcp"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true

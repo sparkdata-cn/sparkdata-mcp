@@ -1,0 +1,26 @@
+{
+  "name": "io.github.sparkdata-cn/sparkdata-mcp",
+  "description": "Read-only MCP server for structured China A-share, index, and fund/ETF market & financial data with website OAuth login, symbol disambiguation, and unit/PIT contract metadata.",
+  "repository": {
+    "url": "https://github.com/sparkdata-cn/sparkdata-mcp",
+    "source": "github"
+  },
+  "version_detail": {
+    "version": "0.1.0"
+  },
+  "packages": [
+    {
+      "registry_name": "pypi",
+      "name": "sparkdata-mcp",
+      "version": "0.1.0",
+      "environment_variables": [
+        {
+          "name": "SPARKDATA_API_KEY",
+          "description": "Optional: leave empty if you already signed in locally via 'sparkdata-mcp login' (website OAuth) or only need keyless public preview & catalog discovery; otherwise set a read-only API key for full-market queries.",
+          "is_required": false,
+          "is_secret": true
+        }
+      ]
+    }
+  ]
+}

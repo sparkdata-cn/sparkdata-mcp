@@ -1,0 +1,26 @@
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      sparkdataApiKey:
+        type: string
+        description: Optional — leave empty if you already signed in locally via 'sparkdata-mcp login' (website OAuth) or only need keyless public preview and catalog discovery; otherwise provide a read-only API key for full-market queries.
+      sparkdataBaseUrl:
+        type: string
+        default: https://spark-data.cn
+        description: SparkData API base URL (HTTPS domain only, or explicit localhost for local testing).
+      sparkdataTimeout:
+        type: number
+        default: 20
+        description: Request timeout in seconds (1.0 to 60.0).
+  commandFunction: |-
+    (config) => ({
+      command: "sparkdata-mcp",
+      args: [],
+      env: {
+        ...(config.sparkdataApiKey ? { SPARKDATA_API_KEY: config.sparkdataApiKey } : {}),
+        ...(config.sparkdataBaseUrl ? { SPARKDATA_BASE_URL: config.sparkdataBaseUrl } : {}),
+        ...(config.sparkdataTimeout ? { SPARKDATA_TIMEOUT: String(config.sparkdataTimeout) } : {})
+      }
+    })
