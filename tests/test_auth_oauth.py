@@ -11,7 +11,9 @@ import stat
 import subprocess
 import time
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request
+from unittest.mock import Mock
 
 import pytest
 from sparkdata.errors import NetworkError
@@ -54,6 +56,10 @@ def _tok(prefix: str, ch: str = "a", length: int = 64) -> str:
     """动态构造符合服务端长度契约的模拟令牌，避免仓库静态扫描误报真实凭据。"""
 
     return prefix + (ch * length)
+
+
+def _isolated_user_home(path: Path) -> dict[str, str]:
+    return {"HOME": str(path), "USERPROFILE": str(path)}
 
 
 class MemorySecurityBackend:
@@ -111,12 +117,21 @@ def test_user_home_credential_paths_and_record_validation(tmp_path: Path) -> Non
 
     custom_home = tmp_path / "sd_home"
     custom_cred = tmp_path / "sd_cred"
-    c2, l2 = resolve_credential_paths(
-        {"SPARKDATA_HOME": str(custom_home), "SPARKDATA_MCP_CREDENTIAL_DIR": str(custom_cred)},
-        os_name="posix",
-    )
+    overrides = {**_isolated_user_home(fb_home), "SPARKDATA_MCP_CREDENTIAL_DIR": str(custom_cred)}
+    c2, l2 = resolve_credential_paths({**overrides, "SPARKDATA_HOME": str(custom_home)}, os_name="posix")
     assert c2 == custom_cred
-    assert l2 == custom_home / "locks" / "mcp-credentials.lock"
+    assert l2.parent == lock_default.parent
+    assert l2 != lock_default
+    assert l2 == resolve_credential_paths({**overrides, "SPARKDATA_HOME": str(tmp_path / "other")})[1]
+    assert l2 == resolve_credential_paths(
+        {**overrides, "SPARKDATA_MCP_CREDENTIAL_DIR": str(tmp_path / "subdir" / ".." / custom_cred.name)}
+    )[1]
+    assert l2 != resolve_credential_paths(
+        {**overrides, "SPARKDATA_MCP_CREDENTIAL_DIR": str(tmp_path / "other_credentials")}
+    )[1]
+    assert lock_default == resolve_credential_paths(
+        {**overrides, "SPARKDATA_MCP_CREDENTIAL_DIR": str(cred_default)}
+    )[1]
 
     # 时间戳、UUID 与同源 URL 校验
     assert parse_iso_utc(None) is None
@@ -276,7 +291,9 @@ def test_posix_security_backend_all_branches(tmp_path: Path) -> None:
     assert text == '{"ok":true}'
 
 
-def test_windows_security_backend_native_and_mocked_error_branches(tmp_path: Path) -> None:
+def test_windows_security_backend_native_and_mocked_error_branches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # 1. 若当前在 Windows 上运行，直接执行一次原生 Win32 + icacls 真机端到端落盘与读取校验
     if os.name == "nt":
         native_win = build_default_security_backend(os_name="nt")
@@ -291,6 +308,9 @@ def test_windows_security_backend_native_and_mocked_error_branches(tmp_path: Pat
     # 2. 通过可控 ctypes 内存缓冲区与 Fake Win32 DLL 100% 覆盖全部 Win32 API 正常与失败分支
     import ctypes
     from ctypes import wintypes
+
+    if os.name != "nt":
+        monkeypatch.setattr(ctypes, "get_last_error", lambda: 0, raising=False)
 
     class FakeKernel32:
         def __init__(self) -> None:
@@ -398,6 +418,13 @@ def test_windows_security_backend_native_and_mocked_error_branches(tmp_path: Pat
         recorded_cmds.append(list(cmd))
         return subprocess.CompletedProcess(cmd, icacls_rc[0], b"", b"")
 
+    dlls = {"kernel32": Mock(wraps=fk), "advapi32": Mock(wraps=fa)}
+    with monkeypatch.context() as windows:
+        windows.setattr(ctypes, "WinDLL", lambda name, *, use_last_error: dlls[name], raising=False)
+        native_backend = build_default_security_backend(os_name="nt")
+    assert dlls["kernel32"].OpenProcess.restype == wintypes.HANDLE
+    assert dlls["advapi32"].GetAce.restype == wintypes.BOOL
+
     win_b = WindowsSecurityBackend(
         kernel32=fk,
         advapi32=fa,
@@ -408,6 +435,12 @@ def test_windows_security_backend_native_and_mocked_error_branches(tmp_path: Pat
 
     assert win_b.current_user_sid() == "S-1-5-21-100-200-300-1001"
     assert win_b.get_dacl_allowed_sids(tmp_path) == {"S-1-5-21-100-200-300-1001"}
+
+    login = tmp_path / "win_protected" / "login.json"
+    # 复用原有 Win32 行为桩，避免在任何平台上真实修改 ACL。
+    win_b.protect_directory(login.parent)
+    win_b.write_protected_temp(login, b"{}")
+    assert protected_read_text(login, native_backend)[0] == "{}"
 
     # PID 探测全部分支：<=0、空句柄 last_error==5 vs !=5、存活 259 vs 已退出 0
     assert win_b.is_pid_alive(-1) is False
@@ -686,7 +719,7 @@ def test_credential_provider_priority_refresh_negative_cache_and_adapter_401_ret
     # 默认无显式 credential_dir 时走环境变量默认解析
     default_provider = CredentialProvider(McpConfig(), transport=mock_router, backend=backend)
     assert default_provider.login_file.name == "login.json"
-    assert default_provider.lock_path.name == "mcp-credentials.lock"
+    assert default_provider.lock_path == resolve_credential_paths()[1]
 
     # A. 静态 SPARKDATA_API_KEY 正常与含空白异常
     p_bad_env = CredentialProvider(make_cfg(api_key="bad key with space"), transport=mock_router, backend=backend)
@@ -1112,6 +1145,7 @@ class _TtyStringIO(io.StringIO):
 def test_cli_argparse_guards_and_login_validation_branches(tmp_path: Path, mock_router: MockRouter) -> None:
     backend = MemorySecurityBackend()
     env = {
+        **_isolated_user_home(tmp_path),
         "SPARKDATA_HOME": str(tmp_path / "sd"),
         "SPARKDATA_MCP_CREDENTIAL_DIR": str(tmp_path / "sd" / "credentials" / "mcp"),
     }
@@ -1168,6 +1202,7 @@ def test_cli_argparse_guards_and_login_validation_branches(tmp_path: Path, mock_
 def test_cli_oauth_login_native_and_fallback_flows(tmp_path: Path, mock_router: MockRouter) -> None:
     backend = MemorySecurityBackend()
     env = {
+        **_isolated_user_home(tmp_path),
         "SPARKDATA_HOME": str(tmp_path / "sd"),
         "SPARKDATA_MCP_CREDENTIAL_DIR": str(tmp_path / "sd" / "credentials" / "mcp"),
         "SESSIONNAME": "Console",
@@ -1262,6 +1297,7 @@ def test_cli_oauth_login_native_and_fallback_flows(tmp_path: Path, mock_router: 
     def boom_browser(_u: str) -> bool:
         raise RuntimeError("no browser binary")
 
+    mismatch_errors = io.StringIO()
     rc_mis = main(
         ["login", "--tenant-id", tenant_uuid],
         environ=env,
@@ -1269,11 +1305,13 @@ def test_cli_oauth_login_native_and_fallback_flows(tmp_path: Path, mock_router: 
         backend=backend,
         in_stream=_TtyStringIO("", tty=True),
         out=io.StringIO(),
-        err=io.StringIO(),
+        err=mismatch_errors,
         open_browser=boom_browser,
         sleep_fn=lambda _: None,
     )
     assert rc_mis == 3
+    assert "Could not confirm revocation" in mismatch_errors.getvalue()
+    assert "New OAuth grant revoked." not in mismatch_errors.getvalue()
     # 原先保存的 FALLBACK_CLIENT_ID 凭据未被覆盖
     saved_after = json.loads((Path(env["SPARKDATA_MCP_CREDENTIAL_DIR"]) / "login.json").read_text(encoding="utf-8"))
     assert saved_after["client_id"] == FALLBACK_CLIENT_ID
@@ -1313,9 +1351,70 @@ def test_cli_oauth_login_native_and_fallback_flows(tmp_path: Path, mock_router: 
     assert json.loads(out3.getvalue())["client_id"] == PRIMARY_CLIENT_ID
 
 
+@pytest.mark.parametrize(
+    ("failure", "revoke_status", "exit_code"),
+    [("tenant", 503, 3), ("identity", 200, 6), ("save", 200, 6)],
+)
+def test_cli_oauth_rolls_back_new_grant(
+    tmp_path: Path, mock_router: MockRouter, failure: str, revoke_status: int, exit_code: int
+) -> None:
+    backend = MemorySecurityBackend()
+    env = _isolated_user_home(tmp_path)
+    cred_dir, _ = resolve_credential_paths(env)
+    login_file = cred_dir / "login.json"
+    protected_write_json(
+        login_file, {"mode": "api-key", "origin": "https://spark-data.cn", "api_key": "previous-key"}, backend
+    )
+    previous_login = login_file.read_bytes()
+    backend.fail_write = failure == "save"
+    tenant = "550e8400-e29b-41d4-a716-446655440000"
+    refresh = _tok("sdr_", "r")
+    revocations: list[dict[str, list[str]]] = []
+
+    def handler(request: Request) -> tuple[int, dict[str, str], bytes]:
+        path = urlsplit(request.full_url).path
+        form = parse_qs((request.data or b"").decode())
+        if path == "/v1/oauth/device/code":
+            if form["client_id"] == [PRIMARY_CLIENT_ID]:
+                return json_response({"error": "invalid_client"}, status=400)
+            return json_response({
+                "device_code": _tok("sdd_", "d"),
+                "user_code": "ABCD-1234",
+                "verification_uri": "https://spark-data.cn/oauth/cli",
+            })
+        if path == "/v1/oauth/token":
+            return json_response({"access_token": _tok("sda_", "a"), "refresh_token": refresh})
+        if path == "/v1/cli/auth/status":
+            if failure == "identity":
+                return json_response({}, status=503)
+            approved = "11111111-2222-3333-4444-555555555555" if failure == "tenant" else tenant
+            return json_response({"data": {"tenant_id": approved}})
+        assert path == "/v1/oauth/revoke"
+        revocations.append(form)
+        return json_response({}, status=revoke_status)
+
+    mock_router.set_handler(handler)
+    errors = io.StringIO()
+    assert main(
+        ["login", "--no-browser", "--tenant-id", tenant],
+        environ=env,
+        transport=mock_router,
+        backend=backend,
+        out=io.StringIO(),
+        err=errors,
+        sleep_fn=lambda _: None,
+    ) == exit_code
+    assert revocations == [{"client_id": [FALLBACK_CLIENT_ID], "token": [refresh]}]
+    assert ("New OAuth grant revoked." in errors.getvalue()) == (revoke_status == 200)
+    assert ("Could not confirm revocation" in errors.getvalue()) == (revoke_status != 200)
+    assert login_file.read_bytes() == previous_login
+    assert list(cred_dir.iterdir()) == [login_file]
+
+
 def test_cli_oauth_error_branches_and_ctrl_c(tmp_path: Path, mock_router: MockRouter) -> None:
     backend = MemorySecurityBackend()
     env = {
+        **_isolated_user_home(tmp_path),
         "SPARKDATA_HOME": str(tmp_path / "sd"),
         "SPARKDATA_MCP_CREDENTIAL_DIR": str(tmp_path / "sd" / "credentials" / "mcp"),
     }
@@ -1418,6 +1517,7 @@ def test_cli_api_key_login_logout_auth_status_and_health_check_all_modes(
     backend = MemorySecurityBackend()
     cred_dir = tmp_path / "sd" / "credentials" / "mcp"
     env = {
+        **_isolated_user_home(tmp_path),
         "SPARKDATA_HOME": str(tmp_path / "sd"),
         "SPARKDATA_MCP_CREDENTIAL_DIR": str(cred_dir),
     }
@@ -1716,6 +1816,7 @@ def test_inspect_auth_status_and_online_check_remaining_branches(
     backend = MemorySecurityBackend()
     cred_dir = tmp_path / "sd" / "credentials" / "mcp"
     env = {
+        **_isolated_user_home(tmp_path),
         "SPARKDATA_HOME": str(tmp_path / "sd"),
         "SPARKDATA_MCP_CREDENTIAL_DIR": str(cred_dir),
     }

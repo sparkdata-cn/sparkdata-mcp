@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+import hashlib
 import ipaddress
 import math
 import os
@@ -121,11 +122,19 @@ def resolve_credential_paths(
 
     env = os.environ if environ is None else environ
     user_home = resolve_user_home(environ, os_name=os_name, fallback_home=fallback_home)
+    default_home = user_home / ".sparkdata"
     sparkdata_home_raw = env.get("SPARKDATA_HOME", "").strip()
-    sparkdata_home = Path(sparkdata_home_raw) if sparkdata_home_raw else (user_home / ".sparkdata")
+    sparkdata_home = Path(sparkdata_home_raw) if sparkdata_home_raw else default_home
     cred_dir_raw = env.get("SPARKDATA_MCP_CREDENTIAL_DIR", "").strip()
     credential_dir = Path(cred_dir_raw) if cred_dir_raw else (sparkdata_home / "credentials" / "mcp")
-    lock_path = sparkdata_home / "locks" / "mcp-credentials.lock"
+    canonical = os.path.normcase(os.path.realpath(credential_dir))
+    default_canonical = os.path.normcase(os.path.realpath(default_home / "credentials" / "mcp"))
+    # 同一凭据目录共用一把锁，锁文件与自定义凭据目录分开存放。
+    name = "mcp-credentials.lock"
+    if canonical != default_canonical:
+        digest = hashlib.sha256(os.fsencode(canonical)).hexdigest()
+        name = f"mcp-credentials-{digest}.lock"
+    lock_path = default_home / "locks" / name
     return credential_dir, lock_path
 
 

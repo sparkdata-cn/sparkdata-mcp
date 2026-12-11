@@ -401,7 +401,7 @@ class WindowsSecurityBackend:
         *,
         kernel32: Any = None,
         advapi32: Any = None,
-        get_last_error: Callable[[], int] = ctypes.get_last_error,
+        get_last_error: Callable[[], int] | None = None,
         run_cmd: Callable[..., subprocess.CompletedProcess[bytes]] = subprocess.run,
         lstat_fn: Callable[[Path | str], os.stat_result] = os.lstat,
         icacls_path: str | None = None,
@@ -414,7 +414,7 @@ class WindowsSecurityBackend:
             k32, adv = kernel32, advapi32
         self._k32 = k32
         self._adv = adv
-        self._get_last_error = get_last_error
+        self._get_last_error = ctypes.get_last_error if get_last_error is None else get_last_error
         self._run_cmd = run_cmd
         self._lstat = lstat_fn
         sys_root = os.environ.get("SystemRoot") or os.environ.get("WINDIR") or r"C:\Windows"
@@ -1252,6 +1252,27 @@ def _verify_token_identity(
     return dict(identity)
 
 
+def _revoke_oauth_grant(
+    base_url: str,
+    client_id: str,
+    token: str,
+    *,
+    transport: Transport,
+    timeout: float,
+) -> bool:
+    try:
+        status, _, _ = post_oauth_form(
+            base_url,
+            "/v1/oauth/revoke",
+            {"client_id": client_id, "token": token},
+            transport=transport,
+            timeout=min(timeout, MAX_REFRESH_HTTP_TIMEOUT),
+        )
+    except NetworkError:
+        return False
+    return 200 <= status < 300
+
+
 def run_login_command(
     *,
     mode: str = "oauth",
@@ -1510,36 +1531,37 @@ def run_login_command(
             raise CliCommandError(6, f"OAuth token endpoint temporarily unavailable (HTTP {tok_status})")
         raise CliCommandError(3, f"OAuth token polling failed (HTTP {tok_status})")
 
-    identity = _verify_token_identity(base_url, access_token, transport=http_transport, timeout=timeout)
-    actual_tenant = str(identity["tenant_id"])
-    if normalized_tenant is not None and actual_tenant.lower() != normalized_tenant:
-        try:
-            post_oauth_form(
-                base_url,
-                "/v1/oauth/revoke",
-                {"client_id": negotiated_client_id, "token": refresh_token},
-                transport=http_transport,
-                timeout=min(timeout, MAX_REFRESH_HTTP_TIMEOUT),
+    try:
+        identity = _verify_token_identity(base_url, access_token, transport=http_transport, timeout=timeout)
+        actual_tenant = str(identity["tenant_id"])
+        if normalized_tenant is not None and actual_tenant.lower() != normalized_tenant:
+            raise CliCommandError(
+                3,
+                f"approved tenant {actual_tenant} does not match requested --tenant-id {normalized_tenant}",
             )
-        except NetworkError:
-            pass
-        raise CliCommandError(
-            3,
-            f"approved tenant {actual_tenant} does not match requested --tenant-id {normalized_tenant}; grant revoked",
+        expires_iso = format_iso_utc(clock_now() + timedelta(seconds=token_expires_in))
+        oauth_record = LoginRecord(
+            mode="oauth",
+            origin=base_url,
+            client_id=negotiated_client_id,
+            access_token=access_token,
+            refresh_token=refresh_token,
+            expires_at=expires_iso,
+            tenant_id=actual_tenant,
         )
-
-    expires_iso = format_iso_utc(clock_now() + timedelta(seconds=token_expires_in))
-    oauth_record = LoginRecord(
-        mode="oauth",
-        origin=base_url,
-        client_id=negotiated_client_id,
-        access_token=access_token,
-        refresh_token=refresh_token,
-        expires_at=expires_iso,
-        tenant_id=actual_tenant,
-    )
-    with acquire_credential_lock(lock_path, sec_backend, wait_timeout=CLI_LOCK_WAIT_TIMEOUT, sleep_fn=sleep_fn):
-        protected_write_json(login_file, oauth_record.to_dict(), sec_backend)
+        with acquire_credential_lock(lock_path, sec_backend, wait_timeout=CLI_LOCK_WAIT_TIMEOUT, sleep_fn=sleep_fn):
+            protected_write_json(login_file, oauth_record.to_dict(), sec_backend)
+    except (CliCommandError, OSError) as exc:
+        revoked = _revoke_oauth_grant(
+            base_url, negotiated_client_id, refresh_token, transport=http_transport, timeout=timeout
+        )
+        if revoked:
+            stderr.write("New OAuth grant revoked.\n")
+        else:
+            stderr.write(f"Could not confirm revocation of the new OAuth grant. Review authorizations at {base_url}/oauth/cli.\n")
+        if isinstance(exc, CliCommandError):
+            raise
+        raise CliCommandError(6, "could not save the new OAuth login locally") from exc
 
     if env.get("SPARKDATA_API_KEY", "").strip() or env.get("SPARKDATA_API_KEY_FILE", "").strip():
         stderr.write(
@@ -1647,20 +1669,14 @@ def run_logout_command(
         remote_revocation = "not_applicable"
         if record.mode == "oauth":
             revoke_token = record.refresh_token or record.access_token or ""
-            try:
-                rev_status, _, _ = post_oauth_form(
-                    record.origin,
-                    "/v1/oauth/revoke",
-                    {
-                        "client_id": record.client_id or PRIMARY_CLIENT_ID,
-                        "token": revoke_token,
-                    },
-                    transport=http_transport,
-                    timeout=min(timeout, MAX_REFRESH_HTTP_TIMEOUT),
-                )
-                remote_revocation = "revoked" if 200 <= rev_status < 300 else "unknown"
-            except NetworkError:
-                remote_revocation = "unknown"
+            revoked = _revoke_oauth_grant(
+                record.origin,
+                record.client_id or PRIMARY_CLIENT_ID,
+                revoke_token,
+                transport=http_transport,
+                timeout=timeout,
+            )
+            remote_revocation = "revoked" if revoked else "unknown"
 
         login_file.unlink(missing_ok=True)
 

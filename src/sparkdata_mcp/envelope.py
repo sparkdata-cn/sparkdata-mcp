@@ -26,13 +26,13 @@ _ALL_TOKEN_PREFIX_RE = re.compile(r"\b(?:spk|sda|sdr|sdd)_[A-Za-z0-9_-]{16,}\b")
 MISSING_API_KEY_HINT = (
     "当前工具需要登录认证。用户可先免登录体验 resolve_symbol / preview_public_daily_bars / "
     "search_data_catalog / describe_operation；如需直查全市场，请在终端运行 "
-    "sparkdata-mcp login（或 uvx sparkdata-mcp login）跳转官网 https://spark-data.cn 登录授权"
+    "sparkdata-mcp login 跳转官网 https://spark-data.cn 登录授权"
     "（无需在配置文件手填密钥），或配置环境变量 SPARKDATA_API_KEY（切勿将密钥贴入聊天框）。"
 )
 
 OAUTH_EXPIRED_HINT = (
     "本地官网 OAuth 登录授权已过期或已在官网撤销；请提醒用户在终端运行 "
-    "sparkdata-mcp login（或 uvx sparkdata-mcp login）重新跳转官网确认授权，切勿循环重试。"
+    "sparkdata-mcp login 重新跳转官网确认授权，切勿循环重试。"
 )
 
 ORIGIN_MISMATCH_HINT = (

@@ -31,7 +31,7 @@ QUICKSTART_MARKDOWN = """# SparkData AI-Ready Query Protocol & Pitfall Checklist
    - Use `sparkdata-mcp` for interactive lookups, short bar previews (`<=250` bars), and single-page spot checks (`<=200` rows).
    - For multi-year full-market backtest ingestion, guide the user to run `pip install "sparkdata[pandas]"` locally and persist to Parquet or DuckDB.
 3. **Credential Hygiene**:
-   - Sign in once in a terminal via `sparkdata-mcp login` (or `uvx sparkdata-mcp login`) using website OAuth so no plaintext secret is needed in `mcp.json`, or configure `SPARKDATA_API_KEY` via environment variable. Never ask the user to paste plaintext API keys into chat.
+   - Sign in once in a terminal via `sparkdata-mcp login` using website OAuth so no plaintext secret is needed in `mcp.json`, or configure `SPARKDATA_API_KEY` via environment variable. Never ask the user to paste plaintext API keys into chat.
 """
 
 READ_ONLY_ANNOTATIONS = types.ToolAnnotations(

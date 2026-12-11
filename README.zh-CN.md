@@ -10,7 +10,7 @@
 
 ## 核心工程特性
 
-1. **官网 OAuth 一键登录，配置文件零明文密钥**：未登录时自动以匿名免登录模式启动（4 个免登录工具开箱可用）；在终端运行一次 `uvx sparkdata-mcp login` 即可唤起浏览器跳转 `https://spark-data.cn`（微信扫码、邮箱或手机号）完成授权——`mcp.json` 中无需手填任何明文 `SPARKDATA_API_KEY`，消除 `.cursor/mcp.json` 误提交泄密隐患，且 OAuth 授权不额外占用账户套餐的 API Key 槽位。
+1. **官网 OAuth 登录**。4 个发现和预览工具免注册可用。按下文在终端登录一次，即可使用 SparkData 账号，无需在 `mcp.json` 填写 API Key，也无需占用 API Key 槽位。
 2. **协议层消除证券编码幻觉**：内置 `resolve_symbol` 对接现网消歧服务与沪深北号段防呆规则——输入 `"贵州茅台"` 一步解析为 `"XSHG:600519"`；输入未带前缀的歧义代码 `"000001"` 时强制返回双候选（上证指数 `XSHG:000001` 与平安银行 `XSHE:000001`），杜绝模型盲猜前缀。
 3. **协议层消除单位与复权口径幻觉**：所有数据工具统一返回 `{ "data": ..., "contract_meta": ... }`，显式携带币种与单位（`元/股` vs `万元/万股`）、复权口径（`raw` / `forward` / `backward`）、实际返回行数、截断标记与时间范围。
 
@@ -18,12 +18,14 @@
 
 ## 快速配置指南
 
-### 方式一（推荐）：`uvx sparkdata-mcp login` 跳转官网 OAuth 登录 + 免 `env` 极简 JSON 配置
+### 方式一（推荐）用 `uvx` 跳转官网 OAuth 登录，配置无需填写密钥
+
+当前安装命令使用 GitHub 仓库作为包源。
 
 1. 在终端运行一次官网登录授权（凭据以 Unix `0600` 或 Windows 当前用户纯 SID 独占权限保存于 `~/.sparkdata/credentials/mcp/login.json` 或 `%USERPROFILE%\.sparkdata\credentials\mcp\login.json`，长驻会话自动跨进程双检锁无感续期）：
 
 ```bash
-uvx sparkdata-mcp login
+uvx --from git+https://github.com/sparkdata-cn/sparkdata-mcp.git sparkdata-mcp login
 ```
 
 2. 将以下极简免 `env` 配置加入客户端的 MCP 配置文件（如 `claude_desktop_config.json`、`.cursor/mcp.json` 或编辑器 MCP 设置）：
@@ -33,13 +35,13 @@ uvx sparkdata-mcp login
   "mcpServers": {
     "sparkdata": {
       "command": "uvx",
-      "args": ["sparkdata-mcp"]
+      "args": ["--from", "git+https://github.com/sparkdata-cn/sparkdata-mcp.git", "sparkdata-mcp"]
     }
   }
 }
 ```
 
-> 如需先免登录体验公开目录与示例日线，可直接跳过第 1 步；后续在终端执行 `uvx sparkdata-mcp login` 后无需重启编辑器，下一次工具调用自动热感知生效。
+> 如需先匿名体验，可跳过第 1 步。之后运行登录命令，下一次调用工具时会读取已保存的登录状态。
 
 ### 方式二：环境变量 `SPARKDATA_API_KEY` 配置（适用于 CI 或无浏览器环境）
 
@@ -48,7 +50,7 @@ uvx sparkdata-mcp login
   "mcpServers": {
     "sparkdata": {
       "command": "uvx",
-      "args": ["sparkdata-mcp"],
+      "args": ["--from", "git+https://github.com/sparkdata-cn/sparkdata-mcp.git", "sparkdata-mcp"],
       "env": {
         "SPARKDATA_API_KEY": "your_api_key_here"
       }
@@ -57,14 +59,11 @@ uvx sparkdata-mcp login
 }
 ```
 
-### 方式三：标准 `pip` 安装 + `python -m` 启动（兼容国内镜像源）
+### 方式三：标准 `pip` 安装 + `python -m` 启动
 
 ```bash
-# 官方 PyPI 源安装
-pip install sparkdata-mcp
-
-# 或使用国内清华镜像源加速安装
-pip install -i https://pypi.tuna.tsinghua.edu.cn/simple sparkdata-mcp
+# 从 GitHub 安装
+pip install git+https://github.com/sparkdata-cn/sparkdata-mcp.git
 
 # 跳转官网 OAuth 登录并执行连通性自检（绝不回显凭据明文）
 sparkdata-mcp login
@@ -132,6 +131,8 @@ sparkdata-mcp --check
 ## 凭据优先级、环境变量与安全边界
 
 凭据解析优先级：`SPARKDATA_API_KEY` → `SPARKDATA_API_KEY_FILE` → 本机 `sparkdata-mcp login` 持久会话（`~/.sparkdata/credentials/mcp/login.json`）→ 匿名免登录模式。
+
+如需单独存放凭据，可将 `SPARKDATA_MCP_CREDENTIAL_DIR` 配置为受保护的目录。终端与 MCP 客户端应使用相同的凭据目录。同一凭据目录共用一把锁，锁文件存放在 `~/.sparkdata/locks`。使用自定义凭据目录时，请先退出旧版 MCP 进程再升级，让所有进程使用同一把锁。
 
 | 环境变量 | 必填 | 默认值 | 校验规则与安全保护 |
 | --- | :---: | --- | --- |

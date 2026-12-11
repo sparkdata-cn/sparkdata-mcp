@@ -10,7 +10,7 @@ Official lightweight local read-only **Model Context Protocol (MCP)** server for
 
 ## Why `sparkdata-mcp`?
 
-1. **Zero plaintext secrets in `mcp.json`**: Start immediately in keyless preview mode (4 discovery & preview tools work out of the box without sign-up), or run `uvx sparkdata-mcp login` once in your terminal to sign in on `https://spark-data.cn` via OAuth (WeChat QR, email, or phone code) — without pasting any API key into `.cursor/mcp.json` or consuming your account's API key slot limit.
+1. **Website OAuth sign-in**. Four discovery and preview tools work without sign-up. Sign in once as shown below to use your SparkData account without putting an API key in `mcp.json` or using an API key slot.
 2. **Eliminates ticker prefix hallucinations**: `resolve_symbol` resolves Chinese short names (such as `"贵州茅台"` or `"沪深300"`) and explicitly flags cross-exchange code collisions such as `"000001"` (`XSHG:000001` SSE Composite Index vs. `XSHE:000001` Ping An Bank) instead of silently guessing.
 3. **Eliminates unit, adjustment & PIT hallucinations**: Every data tool returns `{ "data": ..., "contract_meta": ... }`, propagating server-verified units (`CNY` / `shares` vs. `10k_CNY` / `10k_shares`), price adjustment (`raw` / `forward` / `backward`), date ranges, truncation status, and PIT filing-date guidance.
 
@@ -20,10 +20,12 @@ Official lightweight local read-only **Model Context Protocol (MCP)** server for
 
 ### Option A (Recommended): Website OAuth Login via `uvx` + Secret-Free JSON
 
+The current installation commands use the GitHub repository as the package source.
+
 1. Run once in a terminal to authorize in your browser (credentials are stored locally under `~/.sparkdata/credentials/mcp/login.json` or `%USERPROFILE%\.sparkdata\credentials\mcp\login.json` with strict owner-only permissions and automatic background token rotation):
 
 ```bash
-uvx sparkdata-mcp login
+uvx --from git+https://github.com/sparkdata-cn/sparkdata-mcp.git sparkdata-mcp login
 ```
 
 2. Add this minimal `env`-free block to your MCP client configuration (`claude_desktop_config.json`, `.cursor/mcp.json`, or your IDE's MCP settings):
@@ -33,13 +35,13 @@ uvx sparkdata-mcp login
   "mcpServers": {
     "sparkdata": {
       "command": "uvx",
-      "args": ["sparkdata-mcp"]
+      "args": ["--from", "git+https://github.com/sparkdata-cn/sparkdata-mcp.git", "sparkdata-mcp"]
     }
   }
 }
 ```
 
-> Skip step 1 if you want to explore in anonymous keyless mode first — running `uvx sparkdata-mcp login` later takes effect immediately on the next tool call without restarting your IDE.
+> For anonymous preview, skip step 1. Running the login command later takes effect on the next tool call.
 
 ### Option B: Environment Variable `SPARKDATA_API_KEY` (CI / Headless)
 
@@ -48,7 +50,7 @@ uvx sparkdata-mcp login
   "mcpServers": {
     "sparkdata": {
       "command": "uvx",
-      "args": ["sparkdata-mcp"],
+      "args": ["--from", "git+https://github.com/sparkdata-cn/sparkdata-mcp.git", "sparkdata-mcp"],
       "env": {
         "SPARKDATA_API_KEY": "your_api_key_here"
       }
@@ -60,7 +62,7 @@ uvx sparkdata-mcp login
 ### Option C: Standard `pip` + `python -m`
 
 ```bash
-pip install sparkdata-mcp
+pip install git+https://github.com/sparkdata-cn/sparkdata-mcp.git
 sparkdata-mcp login
 sparkdata-mcp --check
 ```
@@ -124,6 +126,8 @@ All 9 tools are annotated with `readOnlyHint=true`, `destructiveHint=false`, and
 ## Environment Variables & Credential Precedence
 
 Credential precedence: `SPARKDATA_API_KEY` → `SPARKDATA_API_KEY_FILE` → saved `sparkdata-mcp login` session (`~/.sparkdata/credentials/mcp/login.json`) → anonymous keyless mode.
+
+Set `SPARKDATA_MCP_CREDENTIAL_DIR` to a protected directory if you keep credentials separately. The CLI and the MCP client must use the same directory. Locks are shared by credential directory and stored under `~/.sparkdata/locks`. If you use a custom directory, stop earlier MCP processes before upgrading so all processes use the same lock.
 
 | Variable | Required | Default | Description |
 | --- | :---: | --- | --- |
