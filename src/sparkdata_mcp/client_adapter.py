@@ -14,7 +14,7 @@ from .auth import CredentialProvider, ResolvedRequestAuth
 from .config import McpConfig
 from .transport import default_transport
 
-MCP_VERSION = "0.1.0"
+MCP_VERSION = "0.1.1"
 USER_AGENT = f"sparkdata-mcp/{MCP_VERSION} sparkdata-python/{_SDK_VERSION}"
 
 

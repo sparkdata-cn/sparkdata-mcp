@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sparkdata-mcp"
-version = "0.1.0"
+version = "0.1.1"
 description = "Official lightweight local read-only MCP server for structured China A-share, index, and fund/ETF market & corporate financial data."
 readme = "README.md"
 license = "Apache-2.0"

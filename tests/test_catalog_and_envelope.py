@@ -40,10 +40,48 @@ def test_catalog_filter_keeps_only_launched_domestic_operations() -> None:
             "sale_status": "launch",
             "asset_tags": ["cn-equity"],
             "category_id": "cn-equity/financials",
-            "required_plan": "financial",
-            "subscription_policy": {"module": "financial"},
+            "module": "financial",
+            "required_plan": "free",  # 已废弃旧字段即使误标 free 也不得影响输出
+            "subscription_policy": {"module": "basic"},  # 顶层 module 优先于嵌套字段
             "description": "A" * 200,
             "internal_secret_field": "must_be_dropped",
+        },
+        {
+            "operation": "IndustryDailyQuote",
+            "title_zh": "行业日行情",
+            "title_en": "Industry Daily Quote",
+            "sale_status": "launch",
+            "asset_tags": ["industry"],
+            "category_id": "indices/industry",
+            "subscription_policy": {"module": "basic"},
+            "summary": "行业指数日线行情",
+        },
+        {
+            "operation": "ConceptIndexTickQuote",
+            "title_zh": "概念指数分时",
+            "title_en": "Concept Index Tick Quote",
+            "sale_status": "launch",
+            "asset_tags": ["concept"],
+            "category_id": "indices/concept",
+            "module": "intraday",
+            "summary": "概念板块分钟级分时",
+        },
+        {
+            "operation": "DefaultBasicOp",
+            "title_zh": "默认基础接口",
+            "title_en": "Default Basic Op",
+            "sale_status": "launch",
+            "asset_tags": ["cn-equity"],
+            "category_id": "cn-equity/basic",
+        },
+        {
+            "operation": "BlankNestedModuleOp",
+            "title_zh": "空白回退模块接口",
+            "title_en": "Blank Nested Module Op",
+            "sale_status": "launch",
+            "asset_tags": ["cn-equity"],
+            "category_id": "cn-equity/basic",
+            "subscription_policy": {"module": "   "},
         },
         {
             "operation": "HiddenOp",
@@ -69,19 +107,35 @@ def test_catalog_filter_keeps_only_launched_domestic_operations() -> None:
     ]
     assert is_domestic_core_operation(items[0]) is True
     filtered = filter_catalog_operations(items)
-    assert len(filtered) == 1
+    assert [entry["operation"] for entry in filtered] == [
+        "FinancialStatement",
+        "IndustryDailyQuote",
+        "ConceptIndexTickQuote",
+        "DefaultBasicOp",
+        "BlankNestedModuleOp",
+    ]
     row = filtered[0]
     assert set(row.keys()) == {
         "operation",
         "title_zh",
         "title_en",
         "module",
+        "free_tier_included",
         "category_id",
-        "required_plan",
         "summary",
     }
+    assert "required_plan" not in row
     assert row["module"] == "financial"
+    assert row["free_tier_included"] is False
     assert row["summary"].endswith("...")
+    assert filtered[1]["module"] == "basic"
+    assert filtered[1]["free_tier_included"] is True
+    assert filtered[2]["module"] == "intraday"
+    assert filtered[2]["free_tier_included"] is False
+    assert filtered[3]["module"] == "basic"
+    assert filtered[3]["free_tier_included"] is True
+    assert filtered[4]["module"] == "basic"
+    assert filtered[4]["free_tier_included"] is True
 
 
 def test_sanitize_operation_contract_strips_fixed_inputs_and_filters_outputs() -> None:
@@ -131,6 +185,7 @@ def test_sanitize_operation_contract_strips_fixed_inputs_and_filters_outputs() -
     clean = sanitize_operation_contract(raw_contract, catalog_entry)
     assert "internal_mapping" not in clean
     assert clean["module"] == "intraday"
+    assert clean["free_tier_included"] is False
     assert clean["http_method"] == "POST"
     assert len(clean["inputs"]) == 1
     assert clean["inputs"][0]["name"] == "endTime"

@@ -6,12 +6,14 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-# 允许在公开目录检索中展示的境内标准资产标签集合（聚焦 A 股、指数、行业分类与公募基金/ETF）
+# 允许在公开目录检索中展示的境内标准资产标签集合（聚焦 A 股、指数、行业/概念板块与公募基金/ETF）
 _ALLOWED_DOMESTIC_ASSET_TAGS = frozenset(
     {
         "cn-equity",
         "indices",
         "index",
+        "industry",
+        "concept",
         "funds",
         "fund",
         "etf",
@@ -19,12 +21,19 @@ _ALLOWED_DOMESTIC_ASSET_TAGS = frozenset(
         "bonds",
         "bond",
         "classifications",
+        "macro",
         "macro-research",
         "announcements",
         "business-risk",
         "smart-screening",
+        "screening",
         "derivatives",
+        "option",
+        "wealth-product",
         "wealth-products",
+        "research",
+        "content",
+        "company",
         "neeq",
     }
 )
@@ -64,26 +73,39 @@ def _compact_text(value: Any, max_len: int = 180) -> str:
     return f"{clean[:max_len]}..."
 
 
+def _resolve_module(*sources: Mapping[str, Any]) -> str:
+    """优先读取公开目录顶层权威 `module` 字段，仅在缺失时回退兼容 `subscription_policy.module`，默认 `basic`。"""
+
+    for source in sources:
+        top = source.get("module")
+        if isinstance(top, str) and top.strip():
+            return top.strip()
+    for source in sources:
+        policy = source.get("subscription_policy")
+        if isinstance(policy, Mapping):
+            nested = policy.get("module")
+            if isinstance(nested, str) and nested.strip():
+                return nested.strip()
+    return "basic"
+
+
 def filter_catalog_operations(items: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """过滤并裁剪在售目录条目，每条仅输出紧凑白名单字段以节省上下文 Token。"""
+    """过滤并裁剪在售目录条目，严格以顶层权威 `module` 字段表达权限归属（不依赖已废弃 `required_plan`）。"""
 
     results: list[dict[str, Any]] = []
     for item in items:
         if not is_domestic_core_operation(item):
             continue
-        policy = item.get("subscription_policy")
-        module = item.get("module") or (
-            policy.get("module") if isinstance(policy, Mapping) else None
-        ) or "basic"
+        module = _resolve_module(item)
         summary_source = item.get("summary") or item.get("description") or item.get("title_en") or ""
         results.append(
             {
                 "operation": str(item.get("operation", "")),
                 "title_zh": str(item.get("title_zh", "")),
                 "title_en": str(item.get("title_en", "")),
-                "module": str(module),
+                "module": module,
+                "free_tier_included": module == "basic",
                 "category_id": str(item.get("category_id", "")),
-                "required_plan": str(item.get("required_plan", "free")),
                 "summary": _compact_text(summary_source, 160),
             }
         )
@@ -101,12 +123,7 @@ def sanitize_operation_contract(
     policy = policy_obj if isinstance(policy_obj, Mapping) else {}
 
     operation = str(raw_contract.get("operation") or entry.get("operation") or "")
-    module = str(
-        raw_contract.get("module")
-        or entry.get("module")
-        or policy.get("module")
-        or "basic"
-    )
+    module = _resolve_module(raw_contract, entry)
     http_method = str(raw_contract.get("http_method") or entry.get("http_method") or "POST").upper()
     http_path = str(
         raw_contract.get("http_path")
@@ -171,6 +188,7 @@ def sanitize_operation_contract(
         "title_zh": str(raw_contract.get("title_zh") or entry.get("title_zh") or raw_contract.get("display_name") or ""),
         "title_en": str(raw_contract.get("title_en") or entry.get("title_en") or operation),
         "module": module,
+        "free_tier_included": module == "basic",
         "http_method": http_method,
         "http_path": http_path,
         "description": _compact_text(raw_contract.get("description") or entry.get("description") or "", 400),

@@ -68,3 +68,23 @@ def test_github_links_belong_solely_to_official_org() -> None:
             if owner.lower() != "sparkdata-cn":
                 unexpected.append(f"{rel}: non-official GitHub owner {owner!r}")
     assert unexpected == [], f"Unexpected GitHub URLs found: {unexpected}"
+
+
+def test_package_versions_stay_synchronized() -> None:
+    import json
+
+    from sparkdata_mcp import __version__
+    from sparkdata_mcp.auth import MCP_VERSION as AUTH_VERSION
+    from sparkdata_mcp.client_adapter import MCP_VERSION as ADAPTER_VERSION
+
+    pyproject_text = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    match = re.search(r'^version\s*=\s*"([^"]+)"', pyproject_text, re.MULTILINE)
+    assert match is not None
+    pyproject_ver = match.group(1)
+
+    server_meta = json.loads((REPO_ROOT / "server.json").read_text(encoding="utf-8"))
+    assert __version__ == pyproject_ver
+    assert AUTH_VERSION == pyproject_ver
+    assert ADAPTER_VERSION == pyproject_ver
+    assert server_meta["version_detail"]["version"] == pyproject_ver
+    assert server_meta["packages"][0]["version"] == pyproject_ver
