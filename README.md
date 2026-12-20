@@ -1,5 +1,7 @@
 # SparkData MCP Server (`sparkdata-mcp`)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-sparkdata-cn-sparkdata-mcp-d1a1561f/badge.svg)](https://www.tensorblock.co/mcp/servers/github-sparkdata-cn-sparkdata-mcp-d1a1561f)
+
 [中文文档](https://github.com/sparkdata-cn/sparkdata-mcp/blob/main/README.zh-CN.md)
 
 Official lightweight local read-only **Model Context Protocol (MCP)** server for **[SparkData](https://spark-data.cn)** — connecting Claude Desktop, Cursor, Antigravity, Windsurf, Cline, Cherry Studio, and other MCP-compatible agents to structured China A-share, index, and mutual fund / ETF market & corporate data over local `stdio`.
