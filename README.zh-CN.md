@@ -1,5 +1,7 @@
 # SparkData 官方只读 MCP 服务端（`sparkdata-mcp`）
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-sparkdata-cn-sparkdata-mcp-d1a1561f/badge.svg)](https://www.tensorblock.co/mcp/servers/github-sparkdata-cn-sparkdata-mcp-d1a1561f)
+
 [English](https://github.com/sparkdata-cn/sparkdata-mcp/blob/main/README.md)
 
 面向 **[SparkData](https://spark-data.cn)** 结构化市场与公司财务数据的官方轻量本地只读 **MCP（Model Context Protocol）** 服务端——通过本机 `stdio` 标准协议，让 Claude Desktop、Cursor、Antigravity、Windsurf、Cline、Cherry Studio 等支持 MCP 的客户端实现 **“免手填密钥、零代码即连”** 直查中国 A 股、指数与公募基金/ETF 数据。
